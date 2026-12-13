@@ -17,6 +17,7 @@ spec:
             name: verify-sbom-cyclonedx
           spec:
             validationActions: [Deny]
+            failurePolicy: Fail
             matchImageReferences:
             - glob: ghcr.io/kyverno/test-verify-image:*
     - assert:
@@ -42,12 +43,20 @@ spec:
         expect:
         - check:
             (contains($error, 'Policy verify-sbom-cyclonedx failed') && contains($error, 'A CycloneDX SBOM attestation signed by the expected subject and issuer is required.')): true
+  - name: deny-matching-deployment-without-attestation
+    try:
+    - create:
+        file: bad-deployment.yaml
+        timeout: 60s
+        expect:
+        - check:
+            (contains($error, 'A CycloneDX SBOM attestation signed by the expected subject and issuer is required.')): true
   - name: deny-matching-ephemeral-container-without-attestation
     try:
     - script:
         timeout: 60s
         content: |
-          set -euo pipefail
+          set -eu
           if output=$(kubectl patch pod good-pod -n "$NAMESPACE" --subresource=ephemeralcontainers --type=merge -p '{"spec":{"ephemeralContainers":[{"name":"debugger","image":"ghcr.io/kyverno/test-verify-image:unsigned"}]}}' 2>&1); then
             printf '%s\n' "$output"
             echo "Expected the ephemeral container without an attestation to be rejected" >&2
